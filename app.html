@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>لوحة التحكم | أمان · Amaan</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="assets/common.js"></script>
+</head>
+<body>
+<header class="top" id="top"></header>
+<section>
+<div class="wrap">
+  <div class="row" style="justify-content:space-between">
+    <h2 style="margin:0" data-i18n="dash_title"></h2>
+    <a id="admin-link" class="btn small ghost hidden" href="admin.html" data-i18n="admin"></a>
+  </div>
+  <div id="msg"></div>
+
+  <!-- plan -->
+  <div class="card" style="margin-top:16px">
+    <div class="row" style="justify-content:space-between">
+      <div><b data-i18n="plan"></b>: <span id="plan-name"></span> · <span id="plan-state" class="muted"></span></div>
+      <a class="btn small primary no-print" href="#upgrade" data-i18n="upgrade"></a>
+    </div>
+    <p id="plan-hint" class="muted hidden" style="margin:8px 0 0" data-i18n="no_plan_hint"></p>
+  </div>
+
+  <!-- domains -->
+  <div class="card" style="margin-top:16px">
+    <h3 data-i18n="domains"></h3>
+    <form class="row no-print" id="f-add" style="margin:10px 0 16px">
+      <input id="new-domain" class="ltr" style="max-width:320px" required data-i18n-ph="check_placeholder">
+      <button class="btn primary" type="submit" data-i18n="add"></button>
+    </form>
+    <div style="overflow-x:auto"><table class="list" id="domains"></table></div>
+  </div>
+
+  <div id="detail" class="result"></div>
+  <div class="row no-print hidden" id="detail-actions" style="margin-top:8px">
+    <button class="btn small ghost" onclick="window.print()" data-i18n="print"></button>
+    <button class="btn small ghost" id="detail-close" data-i18n="close"></button>
+  </div>
+
+  <!-- upgrade -->
+  <div class="card no-print" id="upgrade" style="margin-top:16px">
+    <h3 data-i18n="upgrade"></h3>
+    <form class="stack" id="f-pay">
+      <label for="pay-plan" data-i18n="plan"></label>
+      <select id="pay-plan"></select>
+      <label for="pay-months" data-i18n="months"></label>
+      <select id="pay-months">
+        <option value="1" data-i18n="m1"></option><option value="3" data-i18n="m3"></option>
+        <option value="6" data-i18n="m6"></option><option value="12" data-i18n="m12"></option>
+      </select>
+      <div><b data-i18n="pay_total"></b>: <span id="pay-total"></span></div>
+      <div class="notice">
+        <div data-i18n="pay_how"></div>
+        <div id="bank" style="margin-top:6px"></div>
+      </div>
+      <label for="pay-note" data-i18n="pay_note"></label>
+      <input id="pay-note" maxlength="300">
+      <button class="btn primary" type="submit" data-i18n="pay_done"></button>
+    </form>
+    <div id="pay-list" style="margin-top:16px"></div>
+  </div>
+
+  <!-- profile -->
+  <div class="card no-print" style="margin-top:16px">
+    <h3 data-i18n="profile"></h3>
+    <form class="stack" id="f-profile">
+      <label for="p-name" data-i18n="full_name"></label><input id="p-name" maxlength="120">
+      <label for="p-company" data-i18n="company"></label><input id="p-company" maxlength="120">
+      <label for="p-phone" data-i18n="phone"></label><input id="p-phone" class="ltr" maxlength="30">
+      <label for="p-lang" data-i18n="report_lang"></label>
+      <select id="p-lang"><option value="ar">العربية</option><option value="en">English</option></select>
+      <button class="btn primary" type="submit" data-i18n="save"></button>
+    </form>
+  </div>
+</div>
+</section>
+<footer class="bottom" id="bottom"></footer>
+
+<script>
+(async function () {
+  const A = window.Amaan, sb = A.sb, $ = (id) => document.getElementById(id);
+  const msg = (text, cls) => { $("msg").innerHTML = text ? `<div class="notice ${cls || ""}">${A.esc(text)}</div>` : ""; };
+  if (!sb) { msg(A.t("err_not_configured"), "err"); return; }
+  const { data: s } = await sb.auth.getSession();
+  if (!s.session) { location.href = "login.html"; return; }
+  const uid = s.session.user.id;
+
+  let profile = null, plans = [], domains = [], pays = [], detail = null;
+  const today = new Date().toISOString().slice(0, 10);
+  const planName = (code) => { const p = plans.find((x) => x.code === code); return p ? (A.lang() === "ar" ? p.name_ar : p.name_en) : A.t("plan_none"); };
+  const active = () => profile && profile.plan_status === "active" && profile.paid_until >= today;
+
+  async function load() {
+    const [pr, pl, dm, py] = await Promise.all([
+      sb.from("profiles").select("*").eq("id", uid).single(),
+      sb.from("plans").select("*").order("sort"),
+      sb.from("domains").select("*").order("created_at"),
+      sb.from("payment_requests").select("*").eq("user_id", uid).order("created_at", { ascending: false }),
+    ]);
+    profile = pr.data; plans = pl.data || []; domains = (dm.data || []).filter((d) => d.user_id === uid); pays = py.data || [];
+    if (profile?.is_admin) $("admin-link").classList.remove("hidden");
+    draw();
+  }
+
+  function draw() {
+    // plan
+    $("plan-name").textContent = active() ? planName(profile.plan) : A.t("plan_none");
+    $("plan-state").textContent = active() ? A.t("plan_active_until", profile.paid_until) : (profile?.plan_status === "expired" ? A.t("plan_expired") : "");
+    $("plan-hint").classList.toggle("hidden", active());
+    // domains
+    $("domains").innerHTML = `<tr><th>${A.esc(A.t("domains"))}</th><th>${A.esc(A.t("score"))}</th><th>${A.esc(A.t("last_scan"))}</th><th></th></tr>` +
+      domains.map((d) => `<tr>
+        <td style="direction:ltr;text-align:start">${A.esc(d.domain)}</td>
+        <td>${d.last_grade ? `<span class="grade ${A.esc(d.last_grade)}" style="width:34px;height:34px;font-size:18px;border-radius:8px;display:inline-grid">${A.esc(d.last_grade)}</span> ${d.last_score}` : "-"}</td>
+        <td>${d.last_scan_at ? A.esc(d.last_scan_at.slice(0, 10)) : A.esc(A.t("never"))}</td>
+        <td class="row no-print">
+          <button class="btn small primary" data-act="scan" data-id="${d.id}">${A.esc(A.t("scan_now"))}</button>
+          ${d.last_scan_at ? `<button class="btn small ghost" data-act="view" data-id="${d.id}">${A.esc(A.t("view"))}</button>` : ""}
+          <button class="btn small danger" data-act="del" data-id="${d.id}">${A.esc(A.t("del"))}</button>
+        </td></tr>`).join("");
+    // payment form
+    const sel = $("pay-plan"), keep = sel.value || sessionStorage.getItem("amaan_plan") || "basic";
+    sel.innerHTML = plans.map((p) => `<option value="${A.esc(p.code)}">${A.esc(A.lang() === "ar" ? p.name_ar : p.name_en)} · ${Number(p.price_omr).toFixed(3)} ${A.esc(A.t("per_month"))}</option>`).join("");
+    if (plans.some((p) => p.code === keep)) sel.value = keep;
+    total();
+    const B = A.C.BANK || {};
+    $("bank").innerHTML = `<div>${A.esc(A.lang() === "ar" ? B.bank_ar : B.bank_en)}</div><div>${A.esc(B.holder)}</div><div style="direction:ltr;text-align:start;font-weight:700">${A.esc(B.account)}</div>`;
+    $("pay-list").innerHTML = pays.length ? `<h4 style="margin:0 0 8px">${A.esc(A.t("pay_pending"))}</h4><table class="list">` + pays.map((p) =>
+      `<tr><td style="direction:ltr;text-align:start"><b>${A.esc(p.reference)}</b></td><td>${A.esc(planName(p.plan))} × ${p.months}</td><td>${Number(p.amount_omr).toFixed(3)}</td><td>${A.esc(A.t("st_" + p.status))}</td></tr>`).join("") + "</table>" : "";
+    // profile
+    if (profile) {
+      $("p-name").value = profile.full_name || ""; $("p-company").value = profile.company || "";
+      $("p-phone").value = profile.phone || ""; $("p-lang").value = profile.lang || "ar";
+    }
+    if (detail) showDetail(detail);
+  }
+
+  function total() {
+    const p = plans.find((x) => x.code === $("pay-plan").value); const m = Number($("pay-months").value);
+    $("pay-total").textContent = p ? `${(p.price_omr * (m === 12 ? 10 : m)).toFixed(3)} OMR` : "";
+  }
+  $("pay-plan").onchange = total; $("pay-months").onchange = total;
+
+  function showDetail(r) {
+    detail = r;
+    $("detail").innerHTML = A.renderResult(r);
+    $("detail-actions").classList.remove("hidden");
+  }
+  $("detail-close").onclick = () => { detail = null; $("detail").innerHTML = ""; $("detail-actions").classList.add("hidden"); };
+
+  $("domains").addEventListener("click", async (e) => {
+    const b = e.target.closest("button[data-act]"); if (!b) return;
+    const id = b.dataset.id;
+    if (b.dataset.act === "del") {
+      if (!confirm(A.t("del_confirm"))) return;
+      await sb.from("domains").delete().eq("id", id);
+      return load();
+    }
+    if (b.dataset.act === "view") {
+      const { data } = await sb.from("scans").select("results").eq("domain_id", id).order("created_at", { ascending: false }).limit(1).maybeSingle();
+      if (data?.results) { showDetail(data.results); $("detail").scrollIntoView({ behavior: "smooth" }); }
+      return;
+    }
+    b.disabled = true; b.innerHTML = `<span class="spinner"></span>`;
+    try {
+      const r = await A.callScan({ domain_id: id });
+      showDetail(r); await load(); $("detail").scrollIntoView({ behavior: "smooth" });
+    } catch (err) { msg(A.errText(err), "err"); b.disabled = false; b.textContent = A.t("scan_now"); }
+  });
+
+  $("f-add").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    let d = $("new-domain").value.trim().toLowerCase().replace(/^[a-z]+:\/\//, "").split(/[/?#:]/)[0].replace(/^www\./, "").replace(/\.$/, "");
+    try { d = new URL("http://" + d).hostname; } catch { msg(A.t("err_invalid"), "err"); return; }
+    if (/(^|\.)gov\.om$/.test(d)) { msg(A.t("err_blocked"), "err"); return; }
+    const { error } = await sb.from("domains").insert({ domain: d });
+    if (error) {
+      if (/domain_limit/.test(error.message)) { const lim = active() ? (plans.find((p) => p.code === profile.plan)?.max_domains ?? 1) : 1; msg(A.t("domain_limit", lim), "err"); }
+      else if (error.code === "23505") msg("", "");
+      else msg(A.t("err_invalid"), "err");
+      return;
+    }
+    $("new-domain").value = ""; msg("", ""); load();
+  });
+
+  $("f-pay").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const { error } = await sb.from("payment_requests").insert({ plan: $("pay-plan").value, months: Number($("pay-months").value), payer_note: $("pay-note").value.trim() || null });
+    if (error) { msg(A.t("err_server"), "err"); return; }
+    sessionStorage.removeItem("amaan_plan"); $("pay-note").value = "";
+    msg(A.t("pay_sent"), "ok"); load(); window.scrollTo({ top: 0, behavior: "smooth" });
+  });
+
+  $("f-profile").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const { error } = await sb.from("profiles").update({ full_name: $("p-name").value.trim() || null, company: $("p-company").value.trim() || null, phone: $("p-phone").value.trim() || null, lang: $("p-lang").value }).eq("id", uid);
+    msg(error ? A.t("err_server") : A.t("saved"), error ? "err" : "ok");
+  });
+
+  document.addEventListener("amaan:lang", draw);
+  if (sessionStorage.getItem("amaan_plan")) setTimeout(() => $("upgrade").scrollIntoView(), 300);
+  load();
+})();
+</script>
+</body>
+</html>

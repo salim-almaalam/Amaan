@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>الخصوصية | أمان · Privacy | Amaan</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="assets/common.js"></script>
+</head>
+<body>
+<header class="top" id="top"></header>
+<section class="legal"><div class="wrap card">
+<div data-lang="ar">
+<h1>سياسة الخصوصية</h1>
+<p class="muted">آخر تحديث: ديسمبر 2026</p>
+<p>توضح هذه السياسة البيانات التي تجمعها خدمة «أمان» التي تقدّمها <span class="company-ar"></span>، ولماذا، وكيف نحميها، بما يتوافق مع قانون حماية البيانات الشخصية في سلطنة عُمان.</p>
+<h2>ما الذي نفحصه</h2>
+<p>نفحص معلومات <b>عامة فقط</b> عن النطاقات: الشهادة، والترويسات، وسجلات DNS العامة، والصفحة الرئيسية. لا نصل إلى أي بيانات داخل موقعك أو بريدك.</p>
+<h2>البيانات التي نحفظها</h2>
+<ul>
+<li><b>الفحص المجاني بدون حساب:</b> نحفظ اسم النطاق ودرجته فقط. لحماية الخدمة من الإساءة نحفظ بصمة مشفّرة (hash) من عنوان IP لمدة يومين، ولا نحفظ العنوان نفسه.</li>
+<li><b>عند إنشاء حساب:</b> بريدك الإلكتروني، والاسم والجهة والهاتف إن أضفتها، ولغة التقارير.</li>
+<li><b>النطاقات ونتائج فحصها:</b> لعرضها لك وإرسال التقارير والتنبيهات.</li>
+<li><b>طلبات الدفع:</b> الخطة والمدة والمبلغ ورقم المرجع والملاحظة التي تكتبها. لا نحفظ أي بيانات بطاقة أو حساب بنكي.</li>
+</ul>
+<h2>لماذا نستخدمها</h2>
+<p>لتشغيل الخدمة، وإرسال التقارير الشهرية وتنبيهات انتهاء الشهادة وتذكير التجديد، وتفعيل اشتراكك، والرد على استفساراتك. لا نبيع بياناتك ولا نرسل لك إعلانات من جهات أخرى.</p>
+<h2>من يعالج البيانات معنا</h2>
+<p>نستضيف البيانات لدى Supabase (قاعدة بيانات وتسجيل دخول)، ونرسل البريد عبر Resend، وقد تكون خوادمهما خارج سلطنة عُمان. نستخدم خدمات DNS عامة (Cloudflare وGoogle) لقراءة سجلات النطاق.</p>
+<h2>مدة الحفظ وحقوقك</h2>
+<p>نحفظ بيانات الحساب ما دام الحساب قائمًا. يمكنك طلب نسخة من بياناتك أو تصحيحها أو حذفها في أي وقت بالتواصل معنا، ونحذفها خلال 30 يومًا.</p>
+<h2>التواصل</h2>
+<p><span class="contact"></span></p>
+</div>
+<div data-lang="en">
+<h1>Privacy policy</h1>
+<p class="muted">Last updated: December 2026</p>
+<p>This policy explains what data the Amaan service, provided by <span class="company-en"></span>, collects, why, and how we protect it, in line with Oman's Personal Data Protection Law.</p>
+<h2>What we check</h2>
+<p>We only check <b>public</b> information about domains: the certificate, headers, public DNS records and homepage. We never access data inside your site or mailbox.</p>
+<h2>What we keep</h2>
+<ul>
+<li><b>Free check without an account:</b> the domain and its score only. To prevent abuse we keep a one-way hash of the IP address for two days, never the address itself.</li>
+<li><b>When you create an account:</b> your e-mail, plus name, business and phone if you add them, and your report language.</li>
+<li><b>Your domains and their results:</b> to show them to you and send reports and alerts.</li>
+<li><b>Payment requests:</b> plan, length, amount, reference and any note you write. We never store card or bank account details.</li>
+</ul>
+<h2>Why we use it</h2>
+<p>To run the Service, send monthly reports, certificate alerts and renewal reminders, activate your plan and answer you. We do not sell your data or send third-party ads.</p>
+<h2>Who processes it with us</h2>
+<p>Data is hosted with Supabase (database and sign-in) and e-mail is sent through Resend; their servers may be outside Oman. We use public DNS services (Cloudflare and Google) to read domain records.</p>
+<h2>Retention and your rights</h2>
+<p>We keep account data while your account exists. You can ask for a copy, a correction or deletion at any time by contacting us; we delete within 30 days.</p>
+<h2>Contact</h2>
+<p><span class="contact"></span></p>
+</div>
+<script>
+document.addEventListener("DOMContentLoaded",()=>{const C=window.AMAAN_CONFIG||{};document.querySelectorAll(".company-ar").forEach(e=>e.textContent=C.COMPANY_AR||"");document.querySelectorAll(".company-en").forEach(e=>e.textContent=C.COMPANY_EN||"");document.querySelectorAll(".contact").forEach(e=>e.textContent=[C.CONTACT_EMAIL,C.WHATSAPP&&("WhatsApp +"+C.WHATSAPP)].filter(Boolean).join(" · "));});
+</script>
+</div></section>
+<footer class="bottom" id="bottom"></footer>
+</body>
+</html>

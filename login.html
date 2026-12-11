@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>الدخول | أمان · Amaan</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="assets/common.js"></script>
+</head>
+<body>
+<header class="top" id="top"></header>
+<section>
+  <div class="wrap">
+    <div class="card" style="max-width:480px;margin:0 auto">
+      <h2 data-i18n="login_title"></h2>
+      <div id="msg"></div>
+      <form class="stack" id="f-email">
+        <label for="email" data-i18n="login_email"></label>
+        <input id="email" type="email" required autocomplete="email">
+        <button class="btn primary" type="submit" data-i18n="login_send"></button>
+        <small class="muted"><span data-i18n="login_agree"></span> <a href="terms.html" data-i18n="terms"></a> · <a href="privacy.html" data-i18n="privacy"></a></small>
+      </form>
+      <form class="stack hidden" id="f-code">
+        <label for="code" data-i18n="login_code"></label>
+        <input id="code" class="ltr" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,10}" required>
+        <button class="btn primary" type="submit" data-i18n="login_verify"></button>
+      </form>
+    </div>
+  </div>
+</section>
+<footer class="bottom" id="bottom"></footer>
+<script>
+(function () {
+  const A = window.Amaan;
+  const msg = (k, cls) => { document.getElementById("msg").innerHTML = k ? `<div class="notice ${cls || ""}">${A.esc(A.t(k))}</div>` : ""; };
+  const plan = new URLSearchParams(location.search).get("plan");
+  if (plan) sessionStorage.setItem("amaan_plan", plan);
+  const next = () => (location.href = "app.html");
+
+  if (!A.sb) { msg("err_not_configured", "err"); return; }
+  A.sb.auth.getSession().then(({ data }) => { if (data.session) next(); });
+  A.sb.auth.onAuthStateChange((ev, s) => { if (s) next(); });
+
+  let email = "";
+  document.getElementById("f-email").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    email = document.getElementById("email").value.trim().toLowerCase();
+    const btn = e.target.querySelector("button[type=submit]"); btn.disabled = true;
+    const { error } = await A.sb.auth.signInWithOtp({
+      email,
+      options: { shouldCreateUser: true, emailRedirectTo: new URL("app.html", location.href).href },
+    });
+    btn.disabled = false;
+    if (error) { msg(error.status === 429 ? "login_wait" : "err_server", "err"); return; }
+    msg("login_sent", "ok");
+    document.getElementById("f-email").classList.add("hidden");
+    document.getElementById("f-code").classList.remove("hidden");
+    document.getElementById("code").focus();
+  });
+
+  document.getElementById("f-code").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const token = document.getElementById("code").value.trim();
+    const { error } = await A.sb.auth.verifyOtp({ email, token, type: "email" });
+    if (error) { msg("login_bad_code", "err"); return; }
+    next();
+  });
+})();
+</script>
+</body>
+</html>

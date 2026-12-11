@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>الإدارة | أمان</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="assets/common.js"></script>
+</head>
+<body>
+<header class="top" id="top"></header>
+<section><div class="wrap">
+  <h2>الإدارة · Admin</h2>
+  <div id="msg"></div>
+
+  <div class="card"><h3>طلبات الدفع المعلّقة · Pending payments</h3>
+    <p class="muted">تأكد من وصول التحويل في كشف حسابك قبل القبول. Check the transfer reached your account before approving.</p>
+    <div style="overflow-x:auto"><table class="list" id="pays"></table></div></div>
+
+  <div class="card" style="margin-top:16px"><h3>العملاء · Customers</h3>
+    <div style="overflow-x:auto"><table class="list" id="users"></table></div></div>
+
+  <div class="card" style="margin-top:16px"><h3>آخر الفحوصات المجانية · Recent free checks</h3>
+    <p class="muted">النطاق والدرجة فقط، لمعرفة الإقبال. Domain and score only, to see demand.</p>
+    <div style="overflow-x:auto"><table class="list" id="free"></table></div></div>
+</div></section>
+<footer class="bottom" id="bottom"></footer>
+<script>
+(async function () {
+  const A = window.Amaan, sb = A.sb, $ = (id) => document.getElementById(id), e = A.esc;
+  const msg = (t, c) => { $("msg").innerHTML = t ? `<div class="notice ${c || ""}">${e(t)}</div>` : ""; };
+  if (!sb) return msg(A.t("err_not_configured"), "err");
+  const { data: s } = await sb.auth.getSession();
+  if (!s.session) { location.href = "login.html"; return; }
+  const { data: me } = await sb.from("profiles").select("is_admin").eq("id", s.session.user.id).single();
+  if (!me?.is_admin) { msg("هذه الصفحة للمسؤول فقط. Admins only.", "err"); return; }
+
+  async function load() {
+    const [pays, users, doms, free] = await Promise.all([
+      sb.from("payment_requests").select("*").order("created_at", { ascending: false }).limit(100),
+      sb.from("profiles").select("*").order("created_at", { ascending: false }).limit(500),
+      sb.from("domains").select("user_id"),
+      sb.from("scans").select("domain,score,grade,created_at").eq("source", "free").order("created_at", { ascending: false }).limit(30),
+    ]);
+    const byId = Object.fromEntries((users.data || []).map((u) => [u.id, u]));
+    const count = {}; (doms.data || []).forEach((d) => (count[d.user_id] = (count[d.user_id] || 0) + 1));
+
+    $("pays").innerHTML = "<tr><th>Ref</th><th>Customer</th><th>Plan</th><th>OMR</th><th>Note</th><th>Status</th><th></th></tr>" +
+      (pays.data || []).map((p) => `<tr>
+        <td><b>${e(p.reference)}</b><br><small>${e(p.created_at.slice(0, 16).replace("T", " "))}</small></td>
+        <td>${e(byId[p.user_id]?.email)}<br><small>${e(byId[p.user_id]?.company || "")}</small></td>
+        <td>${e(p.plan)} × ${p.months}</td><td>${Number(p.amount_omr).toFixed(3)}</td><td>${e(p.payer_note || "")}</td><td>${e(p.status)}</td>
+        <td class="row">${p.status === "pending" ? `<button class="btn small primary" data-pay="${p.id}" data-ok="1">Approve</button><button class="btn small danger" data-pay="${p.id}" data-ok="0">Reject</button>` : ""}</td>
+      </tr>`).join("");
+
+    $("users").innerHTML = "<tr><th>E-mail</th><th>Company</th><th>Phone</th><th>Plan</th><th>Paid until</th><th>Domains</th><th></th></tr>" +
+      (users.data || []).map((u) => `<tr>
+        <td>${e(u.email)}${u.is_admin ? " (admin)" : ""}</td><td>${e(u.company || "")}</td><td>${e(u.phone || "")}</td>
+        <td>${e(u.plan || "-")} <small>${e(u.plan_status)}</small></td><td>${e(u.paid_until || "-")}</td><td>${count[u.id] || 0}</td>
+        <td><button class="btn small ghost" data-user="${u.id}" data-plan="${e(u.plan || "")}" data-until="${e(u.paid_until || "")}">Edit</button></td>
+      </tr>`).join("");
+
+    $("free").innerHTML = "<tr><th>Domain</th><th>Grade</th><th>When</th></tr>" +
+      (free.data || []).map((f) => `<tr><td style="direction:ltr">${e(f.domain)}</td><td>${e(f.grade)} (${f.score})</td><td>${e(f.created_at.slice(0, 16).replace("T", " "))}</td></tr>`).join("");
+  }
+
+  document.body.addEventListener("click", async (ev) => {
+    const b = ev.target.closest("button"); if (!b) return;
+    if (b.dataset.pay) {
+      const ok = b.dataset.ok === "1";
+      const note = prompt(ok ? "ملاحظة (اختياري) / Note (optional)" : "سبب الرفض / Reason") ?? null;
+      if (note === null && !ok) return;
+      const { error } = await sb.rpc("admin_review_payment", { p_id: b.dataset.pay, p_approve: ok, p_note: note || null });
+      msg(error ? error.message : (ok ? "تم التفعيل · Activated" : "تم الرفض · Rejected"), error ? "err" : "ok");
+      return load();
+    }
+    if (b.dataset.user) {
+      const plan = prompt("Plan code (basic / business / partner, empty = none)", b.dataset.plan); if (plan === null) return;
+      const until = prompt("Paid until (YYYY-MM-DD)", b.dataset.until || new Date().toISOString().slice(0, 10)); if (until === null) return;
+      const { error } = await sb.rpc("admin_set_plan", { p_user: b.dataset.user, p_plan: plan.trim() || null, p_paid_until: until || null });
+      msg(error ? error.message : "تم الحفظ · Saved", error ? "err" : "ok");
+      return load();
+    }
+  });
+  load();
+})();
+</script>
+</body>
+</html>
